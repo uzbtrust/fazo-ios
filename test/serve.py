@@ -20,6 +20,7 @@ import argparse
 import json
 import os
 import socket
+import socketserver
 import subprocess
 import sys
 import threading
@@ -185,7 +186,10 @@ class DualStackServer(ThreadingHTTPServer):
 
     def server_bind(self):
         self.socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
-        super().server_bind()
+        # Not HTTPServer.server_bind: its socket.getfqdn() can stall for ~30 s on CI DNS.
+        socketserver.TCPServer.server_bind(self)
+        self.server_name = "localhost"
+        self.server_port = self.server_address[1]
 
 
 def start(port):

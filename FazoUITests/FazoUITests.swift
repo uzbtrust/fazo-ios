@@ -145,10 +145,11 @@ final class FazoUITests: XCTestCase {
         XCTAssertTrue(close.waitForExistence(timeout: 10), "in-app window (catcher) not shown")
         // window.close() from the page closes the sheet.
         let closeButton = app.webViews.buttons["window.close()"].firstMatch
-        XCTAssertTrue(waitForHittable(closeButton), "window.close() button not reachable")
-        sleep(1)
+        XCTAssertTrue(closeButton.waitForExistence(timeout: 10), "window.close() button not shown")
+        sleep(2)
         Lab.shot("09-empty-window-to-fazo")
-        closeButton.tap()
+        // XCTest misjudges hit-testing for web content inside a sheet; tap the element's centre directly.
+        closeButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         XCTAssertTrue(close.waitForNonExistence(timeout: 5), "window.close() must close the in-app window")
 
         // App links: whatever the simulator has for them, the page stays.
@@ -323,6 +324,7 @@ final class FazoUITests: XCTestCase {
         sleep(1)
         Lab.shot("19-offline")
         Lab.get("/listen?port=3401")
+        XCTAssertNotNil(Lab.get("/", base: "http://localhost:3401"), "second test port did not come up")
         retry.tap()
         XCTAssertTrue(app.webViews.staticTexts["Fazo bridge test"].waitForExistence(timeout: 20), "retry did not load the page")
         XCTAssertFalse(retry.exists)
@@ -398,10 +400,6 @@ final class FazoUITests: XCTestCase {
         sleep(1)
     }
 
-    private func waitForHittable(_ element: XCUIElement, timeout: TimeInterval = 10) -> Bool {
-        Lab.waitFor(timeout: timeout) { element.exists && element.isHittable }
-    }
-
     /// The page's own "Top" button (in the fixed bar) scrolls to the top without touching the scroll view.
     private func scrollWebToTop() {
         app.webViews.buttons["Top"].firstMatch.tap()
@@ -432,7 +430,7 @@ enum Lab {
     static let base = "http://localhost:3400"
 
     @discardableResult
-    static func get(_ path: String, timeout: TimeInterval = 30) -> Data? {
+    static func get(_ path: String, base: String = Lab.base, timeout: TimeInterval = 30) -> Data? {
         guard let url = URL(string: base + path) else { return nil }
         var request = URLRequest(url: url, timeoutInterval: timeout)
         request.cachePolicy = .reloadIgnoringLocalCacheData
