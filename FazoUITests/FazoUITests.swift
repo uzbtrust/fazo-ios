@@ -13,11 +13,9 @@ final class FazoUITests: XCTestCase {
     override func setUp() {
         continueAfterFailure = true
         app = XCUIApplication()
-        Lab.get("/simctl?appearance=light")
     }
 
     override func tearDown() {
-        Lab.get("/simctl?appearance=light")
         XCUIDevice.shared.orientation = .portrait
     }
 
@@ -37,6 +35,7 @@ final class FazoUITests: XCTestCase {
         XCTAssertTrue(waitForProductionPage(), "production page did not render")
         sleep(3)
         Lab.shot("02-production-login-dark")
+        Lab.get("/simctl?appearance=light")
     }
 
     // MARK: Bridge, user agent, theme
@@ -145,14 +144,18 @@ final class FazoUITests: XCTestCase {
         XCTAssertNotNil(Lab.waitForBeacon { ($0["page"] as? String)?.contains("via=catcher") == true })
         XCTAssertTrue(close.waitForExistence(timeout: 10), "in-app window (catcher) not shown")
         // window.close() from the page closes the sheet.
-        app.webViews.buttons["window.close()"].firstMatch.tap()
+        let closeButton = app.webViews.buttons["window.close()"].firstMatch
+        XCTAssertTrue(waitForHittable(closeButton), "window.close() button not reachable")
+        sleep(1)
+        Lab.shot("09-empty-window-to-fazo")
+        closeButton.tap()
         XCTAssertTrue(close.waitForNonExistence(timeout: 5), "window.close() must close the in-app window")
 
         // App links: whatever the simulator has for them, the page stays.
         for name in ["mailto", "tel", "tg"] {
             tapWeb(link: name)
             sleep(2)
-            if name == "mailto" { Lab.shot("09-mailto") }
+            if name == "mailto" { Lab.shot("09b-mailto") }
             if app.state != .runningForeground { app.activate() }
         }
         XCTAssertEqual(Lab.beacons().filter { $0["kind"] as? String == "load" }.count, 1)
@@ -167,19 +170,16 @@ final class FazoUITests: XCTestCase {
         tapWeb(link: "Download file")
         let request = Lab.waitForRequest { ($0["path"] as? String)?.hasPrefix("/download") == true }
         XCTAssertTrue((request?["cookie"] as? String ?? "").contains("fazo_test=session"), "download must use the session")
-        let done = app.buttons["Done"].firstMatch
         XCTAssertTrue(waitForPreview(), "Quick Look did not open the download")
         sleep(1)
         Lab.shot("10-download-quicklook")
-        if done.exists { done.tap() } else { app.swipeDown() }
-        sleep(1)
+        closePreview()
 
         tapWeb(button: "Blob download")
         XCTAssertTrue(waitForPreview(), "blob download did not open")
         sleep(1)
         Lab.shot("11-blob-download")
-        if done.exists { done.tap() } else { app.swipeDown() }
-        sleep(1)
+        closePreview()
         XCTAssertEqual(Lab.beacons().filter { $0["kind"] as? String == "load" }.count, 1, "a download must not navigate the page")
 
         // <input type=file>: WebKit's own menu (photo library, camera, files).
@@ -255,23 +255,29 @@ final class FazoUITests: XCTestCase {
         XCTAssertEqual(Lab.beacons().filter { $0["kind"] as? String == "load" }.count, 1,
                        "keyboard, rotation or dark mode reloaded the page")
 
-        // Pull to refresh at the top reloads.
+        // Scrolling the long list down and part of the way back is ordinary scrolling, not a refresh.
         let web = app.webViews.firstMatch
-        let start = web.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12))
-        let end = web.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
-        start.press(forDuration: 0.1, thenDragTo: end)
-        let reloaded = Lab.waitFor(timeout: 15) { Lab.beacons().filter { $0["kind"] as? String == "load" }.count >= 2 }
-        XCTAssertTrue(reloaded, "pull to refresh did not reload")
-        sleep(1)
-
-        // Scrolling the long list down and back is ordinary scrolling, not a refresh.
+        let loads = { Lab.beacons().filter { $0["kind"] as? String == "load" }.count }
+        web.swipeUp()
         web.swipeUp()
         web.swipeUp()
         sleep(1)
         Lab.shot("17-scrolled-list")
-        web.swipeDown()
+        let middle = web.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+        middle.press(forDuration: 0.1, thenDragTo: web.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)))
         sleep(2)
-        XCTAssertEqual(Lab.beacons().filter { $0["kind"] as? String == "load" }.count, 2, "scrolling up the list must not refresh")
+        XCTAssertEqual(loads(), 1, "scrolling up the list must not refresh")
+
+        // Back at the very top, a slow pull down reloads.
+        scrollWebToTop()
+        let before = loads()
+        let start = web.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1))
+        let end = web.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+        start.press(forDuration: 0.3, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 1.0)
+        let reloaded = Lab.waitFor(timeout: 15) { loads() > before }
+        XCTAssertTrue(reloaded, "pull to refresh did not reload")
+        sleep(1)
+        Lab.shot("17b-after-pull-to-refresh")
     }
 
     // MARK: Microphone
@@ -359,8 +365,7 @@ final class FazoUITests: XCTestCase {
         } else {
             XCTAssertTrue(inSafari, "\(id): neither Safari nor the server saw the link", file: file, line: line)
         }
-        if let screenshot, inSafari {
-            sleep(2)
+        if let screenshot {
             Lab.shot(screenshot)
         }
         app.activate()
@@ -379,6 +384,28 @@ final class FazoUITests: XCTestCase {
         guard web.waitForExistence(timeout: 30) else { return false }
         let text = web.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'Fazo' OR label CONTAINS[c] 'vazifa'")).firstMatch
         return text.waitForExistence(timeout: 45)
+    }
+
+    private func closePreview() {
+        let close = app.buttons.matching(NSPredicate(format:
+            "label IN {'Done', 'Close', 'Готово', 'Закрыть'} OR identifier IN {'QLOverlayDoneButtonAccessibilityIdentifier', 'Done', 'Close'}")).firstMatch
+        if close.waitForExistence(timeout: 3) {
+            close.tap()
+        } else if let first = app.navigationBars.firstMatch.buttons.allElementsBoundByIndex.first {
+            first.tap()
+        }
+        XCTAssertTrue(app.webViews.staticTexts["Fazo bridge test"].waitForExistence(timeout: 10), "preview did not close")
+        sleep(1)
+    }
+
+    private func waitForHittable(_ element: XCUIElement, timeout: TimeInterval = 10) -> Bool {
+        Lab.waitFor(timeout: timeout) { element.exists && element.isHittable }
+    }
+
+    /// The page's own "Top" button (in the fixed bar) scrolls to the top without touching the scroll view.
+    private func scrollWebToTop() {
+        app.webViews.buttons["Top"].firstMatch.tap()
+        sleep(2)
     }
 
     private func waitForPreview() -> Bool {
@@ -405,7 +432,7 @@ enum Lab {
     static let base = "http://localhost:3400"
 
     @discardableResult
-    static func get(_ path: String, timeout: TimeInterval = 60) -> Data? {
+    static func get(_ path: String, timeout: TimeInterval = 30) -> Data? {
         guard let url = URL(string: base + path) else { return nil }
         var request = URLRequest(url: url, timeoutInterval: timeout)
         request.cachePolicy = .reloadIgnoringLocalCacheData

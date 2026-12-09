@@ -58,13 +58,22 @@ final class PopupController: UIViewController {
         finish()
     }
 
-    private func presentIfNeeded() {
+    private func presentIfNeeded(attempt: Int = 0) {
         guard !isPresentedAsSheet, !finished, let shell, shell.viewIfLoaded?.window != nil else { return }
+        // Another sheet may still be closing (UIKit refuses to present during a transition): try again shortly.
+        let presenter = shell.topPresented
+        if shell.presentedViewController?.isBeingDismissed == true || presenter.isBeingPresented
+            || presenter.transitionCoordinator != nil {
+            if attempt < 20 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in self?.presentIfNeeded(attempt: attempt + 1) }
+            }
+            return
+        }
         isPresentedAsSheet = true
         let navigation = UINavigationController(rootViewController: self)
         navigation.modalPresentationStyle = .pageSheet
         navigation.presentationController?.delegate = self
-        shell.topPresented.present(navigation, animated: true)
+        presenter.present(navigation, animated: true)
     }
 
     /// Closes the window (if it was shown) and lets the shell release it.

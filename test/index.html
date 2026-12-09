@@ -94,6 +94,7 @@
     <div class="composer">
       <input id="message" placeholder="Xabar yozing…" aria-label="Message" autocomplete="off" />
       <button onclick="send()">Send</button>
+      <button onclick="window.scrollTo(0, 0)" aria-label="Top">↑</button>
     </div>
     <div id="inset"></div>
 
@@ -137,11 +138,15 @@
       }
       function render() {
         var s = snapshot();
-        document.getElementById("state").textContent = JSON.stringify(
-          { bridge: s.bridge, head: s.head, events: s.events, ua: s.ua, viewport: s.viewport, safeArea: s.safeArea, log: log.slice(-4) },
-          null,
-          1,
-        );
+        var b = s.bridge;
+        document.getElementById("state").textContent = [
+          "fazoDesktop: " + (b ? JSON.stringify({ version: b.version, platform: b.platform, fullscreen: b.fullscreen, frozen: b.frozen }) : "none"),
+          "methods: " + (b ? b.keys.slice(3).join(", ") : "-"),
+          "head saw bridge: " + s.head.bridge + " · fazo-desktop events: " + s.events,
+          "viewport: " + s.viewport.w + "×" + s.viewport.h + " · safe-area: " + s.safeArea,
+          "UA: " + s.ua,
+          "log: " + (log.slice(-3).join(" | ") || "-"),
+        ].join("\n");
       }
       window.render = render;
       function run(name, promise) {
@@ -216,6 +221,7 @@
         var input = document.getElementById("message");
         beacon("result", { name: "send", value: input.value });
         input.value = "";
+        input.blur();
       }
       // Like the site's Google Calendar connect: an awaited request, then window.open(…, "noopener").
       document.getElementById("oauth").addEventListener("click", async function () {
@@ -250,13 +256,19 @@
             input: { top: r.top, bottom: r.bottom },
             scrollY: scrollY,
           });
-        }, 1200);
+        }, 2500);
       });
       matchMedia("(prefers-color-scheme: dark)").addEventListener("change", function (e) {
         beacon("result", { name: "prefers-color-scheme", dark: e.matches });
         render();
       });
-      window.addEventListener("resize", function () { render(); });
+      window.addEventListener("resize", function () {
+        render();
+        if (document.activeElement === message) {
+          var r = message.getBoundingClientRect();
+          beacon("result", { name: "resize-focused", innerHeight: innerHeight, input: { top: r.top, bottom: r.bottom } });
+        }
+      });
       window.addEventListener("load", function () {
         render();
         beacon("load", snapshot());

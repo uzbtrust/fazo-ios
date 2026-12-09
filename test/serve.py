@@ -44,7 +44,7 @@ def record(kind, item):
         f.write(line + "\n")
 
 
-def run(cmd, timeout=60):
+def run(cmd, timeout=25):
     try:
         out = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
         return {"cmd": " ".join(cmd), "code": out.returncode, "out": out.stdout[-2000:], "err": out.stderr[-2000:]}
