@@ -6,11 +6,19 @@
 set -euo pipefail
 model="${1:-iPhone 18 Pro}"
 
-runtime=$(xcrun simctl list runtimes available -j | jq -r '[.runtimes[] | select(.platform == "iOS")] | sort_by(.version | split(".") | map(tonumber)) | last | .identifier')
 devicetype=$(xcrun simctl list devicetypes -j | jq -r --arg m "$model" '.devicetypes[] | select(.name == $m) | .identifier' | head -1)
 if [ -z "$devicetype" ]; then
   echo "no device type '$model'; available:" >&2
   xcrun simctl list devicetypes | grep -i iphone >&2
+  exit 1
+fi
+# The newest iOS runtime that supports this model (some images also carry device-specific runtimes).
+runtime=$(xcrun simctl list runtimes available -j | jq -r --arg d "$devicetype" '
+  [.runtimes[] | select(.platform == "iOS") | select([.supportedDeviceTypes[]?.identifier] | index($d))]
+  | sort_by(.version | split(".") | map(tonumber)) | last | .identifier')
+if [ -z "$runtime" ] || [ "$runtime" = "null" ]; then
+  echo "no iOS runtime supports $devicetype" >&2
+  xcrun simctl list runtimes >&2
   exit 1
 fi
 echo "runtime=$runtime devicetype=$devicetype" >&2
