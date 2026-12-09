@@ -74,5 +74,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: uz.fazo.task.uitests
         GENERATE_INFOPLIST_FILE: YES
+        # XCTest itself needs iOS 17; the app stays at 15.
+        IPHONEOS_DEPLOYMENT_TARGET: "17.0"
         TEST_TARGET_NAME: Fazo
         TARGETED_DEVICE_FAMILY: "1,2"

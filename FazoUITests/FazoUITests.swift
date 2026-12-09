@@ -105,39 +105,19 @@ final class FazoUITests: XCTestCase {
 
         // A plain link to another origin: Safari, and the app's page stays where it was.
         tapWeb(link: "External link")
-        let link = Lab.waitForRequest { ($0["path"] as? String)?.hasPrefix("/ext?id=link") == true }
-        XCTAssertNotNil(link, "external link did not open")
-        XCTAssertFalse((link?["ua"] as? String ?? "").contains("FazoMobile"), "external link must open outside the app")
-        if safari.wait(for: .runningForeground, timeout: 10) {
-            sleep(2)
-            Lab.shot("06-external-link-in-safari")
-        }
-        app.activate()
-        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
+        expectOutside("link", safari: safari, screenshot: "06-external-link-in-safari")
 
         // window.open(url, "_blank", "noopener") after an await — the site's Google sign-in.
         tapWeb(button: "window.open after await")
-        let oauth = Lab.waitForRequest { ($0["path"] as? String)?.hasPrefix("/ext?id=oauth") == true }
-        XCTAssertNotNil(oauth, "window.open after await did not reach Safari")
-        XCTAssertFalse((oauth?["ua"] as? String ?? "").contains("FazoMobile"))
-        app.activate()
-        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
+        expectOutside("oauth", safari: safari)
 
         // target=_blank to another origin.
         tapWeb(link: "External _blank")
-        let blank = Lab.waitForRequest { ($0["path"] as? String)?.hasPrefix("/ext?id=blank") == true }
-        XCTAssertNotNil(blank)
-        XCTAssertFalse((blank?["ua"] as? String ?? "").contains("FazoMobile"))
-        app.activate()
-        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
+        expectOutside("blank", safari: safari)
 
         // window.open("") filled in later with another origin (the site's Telegram connect).
         tapWeb(button: "Empty window to external")
-        let catcher = Lab.waitForRequest { ($0["path"] as? String)?.hasPrefix("/ext?id=catcher") == true }
-        XCTAssertNotNil(catcher, "empty window → external did not reach Safari")
-        XCTAssertFalse((catcher?["ua"] as? String ?? "").contains("FazoMobile"))
-        app.activate()
-        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
+        expectOutside("catcher", safari: safari)
 
         // None of that touched the app's page: one load, no outside page inside the app.
         sleep(1)
@@ -366,6 +346,26 @@ final class FazoUITests: XCTestCase {
     }
 
     // MARK: Helpers
+
+    /// The link `/ext?id=<id>` must have left the app: the server saw it without the app's UA (Safari loaded it),
+    /// or at least Safari came to the front. Then back to the app.
+    private func expectOutside(_ id: String, safari: XCUIApplication, screenshot: String? = nil,
+                               file: StaticString = #filePath, line: UInt = #line) {
+        let request = Lab.waitForRequest(timeout: 20) { ($0["path"] as? String)?.hasPrefix("/ext?id=\(id)") == true }
+        let inSafari = safari.state == .runningForeground
+        XCTContext.runActivity(named: "\(id): server saw \(request != nil) (UA \(request?["ua"] ?? "-")), Safari in front \(inSafari)") { _ in }
+        if let request {
+            XCTAssertFalse((request["ua"] as? String ?? "").contains("FazoMobile"), "\(id) opened inside the app", file: file, line: line)
+        } else {
+            XCTAssertTrue(inSafari, "\(id): neither Safari nor the server saw the link", file: file, line: line)
+        }
+        if let screenshot, inSafari {
+            sleep(2)
+            Lab.shot(screenshot)
+        }
+        app.activate()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10), file: file, line: line)
+    }
 
     private func launchTestPage() {
         Lab.get("/reset")

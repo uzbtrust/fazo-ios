@@ -49,13 +49,17 @@ bin="$app/Fazo"
 archs=$(lipo -archs "$bin")
 [ "$archs" = "arm64" ] || fail "architectures: $archs"
 ok "binary arm64"
-otool -l "$bin" | grep -A4 LC_ENCRYPTION_INFO | grep -q "cryptid 0" || fail "binary is encrypted or has no LC_ENCRYPTION_INFO"
+load_commands="$(otool -l "$bin")"
+echo "$load_commands" | grep -A4 LC_ENCRYPTION_INFO | grep -q "cryptid 0" || fail "binary is encrypted or has no LC_ENCRYPTION_INFO"
 ok "not encrypted (cryptid 0)"
-platform=$(otool -l "$bin" | awk '/LC_BUILD_VERSION/{f=1} f && /platform/{print $2; exit}')
+platform=$(echo "$load_commands" | awk '/LC_BUILD_VERSION/{f=1} f && /platform/{print $2; exit}')
 [ "$platform" = "2" ] || fail "LC_BUILD_VERSION platform $platform (2 = iOS device)"
 ok "built for iOS devices"
-if codesign -dv "$bin" 2>&1 | grep -q "not signed at all"; then ok "unsigned"; else
-  codesign -dv "$bin" 2>&1 | sed 's/^/     /'; fail "binary carries a signature"; fi
+signature="$(codesign -dv "$bin" 2>&1 || true)"
+case "$signature" in
+  *"not signed at all"*) ok "unsigned" ;;
+  *) echo "$signature" | sed 's/^/     /'; fail "binary carries a signature" ;;
+esac
 [ ! -e "$app/_CodeSignature" ] || fail "_CodeSignature present"
 [ ! -e "$app/embedded.mobileprovision" ] || fail "embedded.mobileprovision present"
 [ -z "$(find "$app" -name '*.xcent' -o -name '*.entitlements')" ] || fail "entitlement files in bundle"
@@ -81,6 +85,7 @@ cat > "$work/free.entitlements" <<EOF
 EOF
 codesign --force --sign - --entitlements "$work/free.entitlements" --timestamp=none --generate-entitlement-der "$work/resign.app"
 codesign --verify --strict --deep --verbose=2 "$work/resign.app"
-codesign -d --entitlements :- "$work/resign.app" 2>/dev/null | grep -q "ABCDE12345.uz.fazo.task" || fail "entitlements not applied"
+applied="$(codesign -d --entitlements :- "$work/resign.app" 2>/dev/null || true)"
+case "$applied" in *ABCDE12345.uz.fazo.task*) ;; *) fail "entitlements not applied" ;; esac
 ok "re-signs cleanly (ad-hoc + free-profile entitlements) and verifies"
 echo "IPA checks passed: $ipa"
