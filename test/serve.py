@@ -147,7 +147,12 @@ class Handler(BaseHTTPRequestHandler):
             name = "".join(c for c in q.get("name", "shot") if c.isalnum() or c in "-_")
             path = os.path.join(args.out, "screens", name + ".png")
             os.makedirs(os.path.dirname(path), exist_ok=True)
-            result = run(["xcrun", "simctl", "io", args.udid, "screenshot", path])
+            # simctl io sometimes stalls on a busy runner: retry with more patience.
+            for attempt, limit in enumerate((40, 60, 90)):
+                result = run(["xcrun", "simctl", "io", args.udid, "screenshot", path], timeout=limit)
+                result["attempt"] = attempt + 1
+                if result["code"] == 0:
+                    break
             print(json.dumps({"shot": name, "result": result}), flush=True)
             return self.send(200 if result["code"] == 0 else 500, json.dumps(result), "application/json")
         if p == "/simctl":

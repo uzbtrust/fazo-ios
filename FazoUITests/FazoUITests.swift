@@ -449,7 +449,7 @@ enum Lab {
     }
 
     static func shot(_ name: String) {
-        get("/shot?name=\(name)")
+        get("/shot?name=\(name)", timeout: 200)
     }
 
     static func beacons() -> [[String: Any]] { json("/results")["beacons"] as? [[String: Any]] ?? [] }

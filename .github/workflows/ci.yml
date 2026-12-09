@@ -65,7 +65,7 @@ jobs:
           xcodebuild test-without-building -project Fazo.xcodeproj -scheme Fazo -configuration Debug \
             -destination "id=$UDID" -derivedDataPath build/dd -resultBundlePath artifacts/smoke/Fazo.xcresult \
             2>&1 | tee artifacts/smoke/test.log | grep -E "Test Case|error:|failed|passed|TEST" || true
-          grep -q "\*\* TEST SUCCEEDED \*\*" artifacts/smoke/test.log
+          grep -qE "\*\* TEST (EXECUTE )?SUCCEEDED \*\*" artifacts/smoke/test.log
 
       - name: Test summary
         if: always()
