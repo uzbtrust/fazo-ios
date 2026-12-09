@@ -43,9 +43,11 @@ Microsoft Store’dan o‘rnatilgan iTunes/iCloud bo‘lsa, avval o‘chiring, k
 install» bo‘limidagi havolalardan o‘rnating. So‘ng Sideloadly’ning o‘zini (`Windows`) yuklab o‘rnating.
 
 **Mac:** sideloadly.io’dan Sideloadly’ni (`macOS`) yuklab o‘rnating. «Developer cannot be verified» desa:
-**System Settings → Privacy & Security → Open Anyway**. Mac’da Sideloadly o‘rnatish paytida **Mail** ilovasidan
-foydalanadi: birinchi marta Mail → Settings → General → **Manage Plug-ins** → `SideloadlyPlugin.mailbundle` ni
-belgilab, **Apply and Restart Mail** ni bosing (batafsil: [Sideloadly FAQ](https://sideloadly.io/faq)).
+**System Settings → Privacy & Security → Open Anyway**. Mail plagini endi shart emas (Sideloadly
+0.50 dan, [changelog](https://sideloadly.io/changelog)): o‘rnatish paytida Sideloadly **Mail** ilovasini o‘zi ochib
+yig‘ib qo‘yishi mumkin — macOS «System Events»ni boshqarishga ruxsat so‘rasa, **Allow** ni bosing. «Failed to obtain
+anisette» xatosi chiqsa, bir ozdan keyin qayta urining yoki **Advanced Options** da boshqa anisette variantini
+tanlang ([Sideloadly FAQ](https://sideloadly.io/faq)).
 
 ### 2. Ilovani o‘rnatish
 
