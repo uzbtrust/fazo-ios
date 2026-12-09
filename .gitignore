@@ -1,0 +1,16 @@
+# Generated from project.yml (scripts/generate.sh)
+*.xcodeproj/
+*.xcworkspace/
+# Build output, CI downloads, local tools
+build/
+dist/
+artifacts/
+.build/
+DerivedData/
+xcuserdata/
+*.xcresult
+.DS_Store
+.env*
+*.mobileprovision
+*.p12
+*.cer

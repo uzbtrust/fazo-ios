@@ -1,0 +1,70 @@
+name: release
+
+# Push a tag `vX.Y.Z` (matching MARKETING_VERSION in project.yml; scripts/bump.sh does both) to publish:
+# an unsigned arm64 device build packed as Payload/Fazo.app → Fazo.ipa (stable name, so
+# https://github.com/uzbtrust/fazo-ios/releases/latest/download/Fazo.ipa is always the newest) plus Fazo-X.Y.Z.ipa.
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+
+jobs:
+  ipa:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Tag matches the app version
+        id: version
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          marketing=$(sed -n 's/^ *MARKETING_VERSION: "\(.*\)"/\1/p' project.yml)
+          build=$(sed -n 's/^ *CURRENT_PROJECT_VERSION: "\(.*\)"/\1/p' project.yml)
+          echo "tag=$version project=$marketing build=$build"
+          test "$version" = "$marketing"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+          xcodebuild -version
+
+      - name: Generate project
+        run: scripts/generate.sh
+
+      - name: Archive (no code signing)
+        run: |
+          set -o pipefail
+          mkdir -p build
+          xcodebuild archive -project Fazo.xcodeproj -scheme Fazo -configuration Release \
+            -destination "generic/platform=iOS" -archivePath build/Fazo.xcarchive \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" 2>&1 | tee build/archive.log | grep -E "error|ARCHIVE" || true
+          grep -q "ARCHIVE SUCCEEDED" build/archive.log
+
+      - name: Package and check
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          BUILD: ${{ steps.version.outputs.build }}
+        run: |
+          scripts/package-ipa.sh build/Fazo.xcarchive/Products/Applications/Fazo.app dist/Fazo.ipa
+          scripts/check-ipa.sh dist/Fazo.ipa "$VERSION" "$BUILD"
+          cp dist/Fazo.ipa "dist/Fazo-$VERSION.ipa"
+          (cd dist && shasum -a 256 Fazo.ipa "Fazo-$VERSION.ipa" > SHA256SUMS.txt && cat SHA256SUMS.txt)
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: scripts/publish-release.sh
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dSYM-${{ steps.version.outputs.version }}
+          path: build/Fazo.xcarchive/dSYMs
