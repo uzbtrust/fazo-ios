@@ -1,17 +1,13 @@
-// Draws the app icon and the launch-screen mark from the website's icon geometry
-// (assets/icon-source.svg: a #0071e3 square, white check `m19.2 33 8.3 8.3L44.8 22.6`, stroke 6, round).
+// Draws the app icon and the launch-screen mark from the Fazo logo (assets/logo.svg: F, trail and star on a
+// 256-unit grid), white on #0071e3.
 //
 //   swift scripts/icons.swift            (macOS, Command Line Tools are enough)
 //
 // Writes into Fazo/Resources/Assets.xcassets:
 //   AppIcon.appiconset/AppIcon.png         1024×1024, full bleed, no alpha, no rounded corners (iOS masks it)
-//   AppIcon.appiconset/AppIcon-Dark.png    iOS 18+ dark appearance: check on transparent (system draws the dark plate)
-//   AppIcon.appiconset/AppIcon-Tinted.png  iOS 18+ tinted appearance: grayscale check on transparent
+//   AppIcon.appiconset/AppIcon-Dark.png    iOS 18+ dark appearance: white F, blue star on transparent (system draws the dark plate)
+//   AppIcon.appiconset/AppIcon-Tinted.png  iOS 18+ tinted appearance: grayscale, the star and its trail a step darker
 //   LaunchIcon.imageset/LaunchIcon@{1,2,3}x.png  the mark as people see it on the Home Screen (continuous corners), 80 pt
-//
-// Optical centring: the check's bounding box is centred in the SVG (32, 31.95 on a 64 grid) but its weight sits low
-// (the stroke's centroid is at 32.1, 33.6). The glyph is raised by 0.8 units — half that difference — so it reads
-// as centred rather than sagging.
 import CoreGraphics
 import Foundation
 import ImageIO
@@ -25,26 +21,51 @@ let gray = CGColorSpace(name: CGColorSpace.genericGrayGamma2_2)!
 let blue = CGColor(colorSpace: srgb, components: [0x00 / 255.0, 0x71 / 255.0, 0xE3 / 255.0, 1])!
 let blueDark = CGColor(colorSpace: srgb, components: [0x0A / 255.0, 0x84 / 255.0, 0xFF / 255.0, 1])!
 let white = CGColor(colorSpace: srgb, components: [1, 1, 1, 1])!
+/// Tinted icon: the star and its trail, so they stay apart from the F.
+let silver = CGColor(colorSpace: srgb, components: [0.7, 0.7, 0.7, 1])!
 
-// The check on the 64-unit grid, raised for optical centring.
-let lift: CGFloat = 0.8
-let check: [CGPoint] = [CGPoint(x: 19.2, y: 33), CGPoint(x: 27.5, y: 41.3), CGPoint(x: 44.8, y: 22.6)]
-    .map { CGPoint(x: $0.x, y: $0.y - lift) }
-let strokeWidth: CGFloat = 6
+/// The outlines of assets/logo.svg by id. Only absolute M, C, Q, L and Z are used there.
+func outlines() throws -> [String: CGPath] {
+    let svg = try String(contentsOf: root.appendingPathComponent("assets/logo.svg"), encoding: .utf8)
+    func all(_ pattern: String, _ text: String) -> [[String]] {
+        let regex = try! NSRegularExpression(pattern: pattern)
+        return regex.matches(in: text, range: NSRange(text.startIndex..., in: text)).map { m in
+            (0..<m.numberOfRanges).map { Range(m.range(at: $0), in: text).map { String(text[$0]) } ?? "" }
+        }
+    }
+    var result: [String: CGPath] = [:]
+    for path in all("<path id=\"(\\w+)\"[^>]*? d=\"([^\"]+)\"", svg) {
+        let shape = CGMutablePath()
+        for step in all("([MCQLZ])([^MCQLZ]*)", path[2]) {
+            let v = all("-?\\d*\\.?\\d+", step[2]).map { CGFloat(Double($0[0])!) }
+            let p = stride(from: 0, to: v.count - 1, by: 2).map { CGPoint(x: v[$0], y: v[$0 + 1]) }
+            switch step[1] {
+            case "M": shape.move(to: p[0])
+            case "L": p.forEach { shape.addLine(to: $0) }
+            case "Q": stride(from: 0, to: p.count, by: 2).forEach { shape.addQuadCurve(to: p[$0 + 1], control: p[$0]) }
+            case "C": stride(from: 0, to: p.count, by: 3).forEach { shape.addCurve(to: p[$0 + 2], control1: p[$0], control2: p[$0 + 1]) }
+            default: shape.closeSubpath()
+            }
+        }
+        result[path[1]] = shape
+    }
+    return result
+}
+let logo = try outlines()
 
-func strokeCheck(_ ctx: CGContext, size: CGFloat, color: CGColor) {
-    let k = size / 64
+/// The mark centred by its bounding box (centre 120.4, 124.75; 239 high); `share` — its height as a part of the tile.
+func drawMark(_ ctx: CGContext, size: CGFloat, share: CGFloat = 0.64, letter: CGColor, star: CGColor) {
+    let k = size * share / 239
     ctx.saveGState()
     // SVG y grows downwards.
-    ctx.translateBy(x: 0, y: size)
-    ctx.scaleBy(x: 1, y: -1)
-    ctx.setStrokeColor(color)
-    ctx.setLineWidth(strokeWidth * k)
-    ctx.setLineCap(.round)
-    ctx.setLineJoin(.round)
-    ctx.move(to: CGPoint(x: check[0].x * k, y: check[0].y * k))
-    for p in check.dropFirst() { ctx.addLine(to: CGPoint(x: p.x * k, y: p.y * k)) }
-    ctx.strokePath()
+    ctx.translateBy(x: size / 2, y: size / 2)
+    ctx.scaleBy(x: k, y: -k)
+    ctx.translateBy(x: -120.4, y: -124.75)
+    for (id, color) in [("F", letter), ("Iz", star), ("Yulduz", star)] {
+        ctx.setFillColor(color)
+        ctx.addPath(logo[id]!)
+        ctx.fillPath()
+    }
     ctx.restoreGState()
 }
 
@@ -92,15 +113,15 @@ do {
     let ctx = canvas(px, alpha: false)
     ctx.setFillColor(blue)
     ctx.fill(CGRect(x: 0, y: 0, width: px, height: px))
-    strokeCheck(ctx, size: CGFloat(px), color: white)
+    drawMark(ctx, size: CGFloat(px), letter: white, star: white)
     try write(ctx.makeImage()!, to: iconset.appendingPathComponent("AppIcon.png"))
 }
 
-// 2. Dark appearance (iOS 18+): transparent background, brighter blue check.
+// 2. Dark appearance (iOS 18+): transparent background, the logo in its night colours.
 do {
     let px = 1024
     let ctx = canvas(px, alpha: true)
-    strokeCheck(ctx, size: CGFloat(px), color: blueDark)
+    drawMark(ctx, size: CGFloat(px), letter: white, star: blueDark)
     try write(ctx.makeImage()!, to: iconset.appendingPathComponent("AppIcon-Dark.png"))
 }
 
@@ -108,7 +129,7 @@ do {
 do {
     let px = 1024
     let ctx = canvas(px, alpha: true)
-    strokeCheck(ctx, size: CGFloat(px), color: white)
+    drawMark(ctx, size: CGFloat(px), letter: white, star: silver)
     try write(ctx.makeImage()!, to: iconset.appendingPathComponent("AppIcon-Tinted.png"))
 }
 
@@ -123,6 +144,6 @@ for scale in [1, 2, 3] {
     ctx.clip()
     ctx.setFillColor(blue)
     ctx.fill(rect)
-    strokeCheck(ctx, size: CGFloat(px), color: white)
+    drawMark(ctx, size: CGFloat(px), letter: white, star: white)
     try write(ctx.makeImage()!, to: launchset.appendingPathComponent("LaunchIcon@\(scale)x.png"))
 }

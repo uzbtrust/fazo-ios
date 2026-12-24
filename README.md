@@ -176,7 +176,7 @@ sinovi), GitHub Release va `releases/latest/download/Fazo.ipa` havolasi tekshiri
 Har bir push’da `ci` jarayoni simulyatorda sinov o‘tkazadi va skrinshotlarni artefakt sifatida saqlaydi
 (production’ning kirish sahifasi yorug‘/qorong‘i, `test/` dagi ko‘prik sinov sahifasi).
 
-Ilova belgisi `assets/icon-source.svg` (sayt belgisi) dan `scripts/icons.swift` bilan yasaladi
+Ilova belgisi `assets/logo.svg` (Fazo logotipi) dan `scripts/icons.swift` bilan yasaladi
 (`swift scripts/icons.swift`, macOS).
 
 ## Ishlab chiqish
